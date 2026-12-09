@@ -50,7 +50,14 @@ See the upstream [Telegram iOS repository](https://github.com/TelegramMessenger/
 - [ ] Implement Material 3 components incrementally while preserving accessibility and iOS conventions.
 - [ ] Add dynamic type, VoiceOver labels, and contrast checks.
 
-### 4. Device testing and distribution
+### 4. ProstoGram settings entry
+- [ ] Add a native `ProstoGram Settings` row inside Telegram's existing Settings screen, using the existing list-row style and navigation conventions.
+- [ ] Open a dedicated ProstoGram settings screen from that row; do not create a separate app or a second Settings tab.
+- [ ] Group future mod controls into Appearance, Chats, Privacy, and ProstoGram Lab sections; show only controls that are actually implemented.
+- [ ] Add the entry to the appropriate localization resources and accessibility labels.
+- [ ] Keep the upstream Telegram settings and all existing settings behavior unchanged.
+
+### 5. Device testing and distribution
 - [ ] Test on real iPhone hardware across supported iOS versions.
 - [ ] Verify login, notifications, media, calls, and background behavior.
 - [ ] Configure signing and a legitimate distribution route.
@@ -58,7 +65,7 @@ See the upstream [Telegram iOS repository](https://github.com/TelegramMessenger/
 
 ### Current implementation status
 
-The first design-system foundation is committed: semantic light/dark color roles, olive/lime/lemon accent options, and CI validation of the token file. These are design specifications, not yet runtime UI changes. Runtime integration must map the tokens into Telegram's existing theme model incrementally.
+The first design-system foundation is committed: semantic light/dark color roles, olive/lime/lemon accent options, and CI validation of the token file. These are design specifications, not yet runtime UI changes. Runtime integration must map the tokens into Telegram's existing theme model incrementally. The next planned UI change is a dedicated ProstoGram Settings entry inside Telegram's existing Settings screen; the entry and destination are not implemented yet.
 
 ## Working from an iPhone
 

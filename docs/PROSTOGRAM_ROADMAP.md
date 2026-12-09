@@ -29,7 +29,7 @@ See the upstream [Telegram iOS repository](https://github.com/TelegramMessenger/
 - [x] Create the ProstoGram iOS fork.
 - [x] Record product direction and upstream requirements.
 - [ ] Verify fork synchronization and repository default branch.
-- [ ] Add a lightweight CI workflow.
+- [x] Add a lightweight CI workflow with Material 3 token validation.
 
 ### 1. Build foundation
 - [ ] Confirm the upstream source revision and submodule state.
@@ -44,7 +44,8 @@ See the upstream [Telegram iOS repository](https://github.com/TelegramMessenger/
 - [ ] Configure the app with its own Telegram API credentials through secure build configuration.
 
 ### 3. Material 3 interface
-- [ ] Define semantic color tokens for light and dark appearance.
+- [x] Define semantic color tokens for light and dark appearance in `prototypes/ProstoGramTheme/tokens.json`.
+- [x] Document adaptive appearance behavior and component integration rules in `prototypes/ProstoGramTheme/README.md`.
 - [ ] Audit navigation, chat list, chat screen, settings, and dialogs.
 - [ ] Implement Material 3 components incrementally while preserving accessibility and iOS conventions.
 - [ ] Add dynamic type, VoiceOver labels, and contrast checks.
@@ -54,6 +55,10 @@ See the upstream [Telegram iOS repository](https://github.com/TelegramMessenger/
 - [ ] Verify login, notifications, media, calls, and background behavior.
 - [ ] Configure signing and a legitimate distribution route.
 - [ ] Publish release notes and matching source.
+
+### Current implementation status
+
+The first design-system foundation is committed: semantic light/dark color roles, olive/lime/lemon accent options, and CI validation of the token file. These are design specifications, not yet runtime UI changes. Runtime integration must map the tokens into Telegram's existing theme model incrementally.
 
 ## Working from an iPhone
 

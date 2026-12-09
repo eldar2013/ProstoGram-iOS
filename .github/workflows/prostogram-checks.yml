@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   repository-checks:
-    name: Repository sanity checks
+    name: Repository and theme checks
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -25,4 +25,40 @@ jobs:
           set -euo pipefail
           test -f README.md
           test -d submodules
+          test -f docs/PROSTOGRAM_ROADMAP.md
+          test -f prototypes/ProstoGramTheme/README.md
           echo "Repository metadata checks passed."
+
+      - name: Validate ProstoGram theme tokens
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("prototypes/ProstoGramTheme/tokens.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          required_roles = {
+              "primary", "onPrimary", "primaryContainer", "onPrimaryContainer",
+              "secondary", "onSecondary", "secondaryContainer", "onSecondaryContainer",
+              "tertiary", "onTertiary", "tertiaryContainer", "onTertiaryContainer",
+              "background", "surface", "surfaceContainer", "surfaceContainerHigh",
+              "onSurface", "onSurfaceVariant", "outline", "error", "onError"
+          }
+          for scheme in ("light", "dark"):
+              colors = data[scheme]
+              missing = required_roles - colors.keys()
+              if missing:
+                  raise SystemExit(f"{scheme} scheme is missing roles: {sorted(missing)}")
+              invalid = {
+                  key: value for key, value in colors.items()
+                  if not isinstance(value, str) or len(value) != 7
+                  or not value.startswith("#")
+              }
+              if invalid:
+                  raise SystemExit(f"{scheme} scheme has invalid hex colors: {invalid}")
+          assert data["appearance"]["mode"] == "system"
+          assert data["accent"]["default"] in data["accent"]["available"]
+          print("ProstoGram Material 3 tokens are valid.")
+          PY

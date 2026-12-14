@@ -1,0 +1,102 @@
+name: ProstoGram unsigned IPA
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - ".github/workflows/prostogram-ipa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-unsigned-ipa:
+    runs-on: macos-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout ProstoGram Material 3 branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/prostogram-material3-runtime
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Select repository-pinned Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE_VERSION="$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
+          XCODE_PATH="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          if [ -d "$XCODE_PATH" ]; then
+            sudo xcode-select -s "$XCODE_PATH"
+          else
+            echo "::error::Required Xcode ${XCODE_VERSION} is not installed on this runner."
+            xcodebuild -version
+            exit 1
+          fi
+          xcodebuild -version
+
+      - name: Validate API secrets
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          test -n "$API_ID" || (echo "::error::Missing API_ID repository secret"; exit 1)
+          test -n "$API_HASH" || (echo "::error::Missing API_HASH repository secret"; exit 1)
+
+      - name: Create unsigned CI configuration
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          config = {
+              # The repository's checked-in fake provisioning profiles only match
+              # Telegram's upstream app identifier. This output is for CI validation,
+              # not a distributable/installable ProstoGram app.
+              "bundle_id": "ph.telegra.Telegraph",
+              "api_id": os.environ["API_ID"],
+              "api_hash": os.environ["API_HASH"],
+              "team_id": "C67CF9S4VU",
+              "is_internal_build": "true",
+              "is_appstore_build": "false",
+              "appstore_id": "0",
+              "app_specific_url_scheme": "tg",
+              "premium_iap_product_id": "",
+              "enable_siri": False,
+              "enable_icloud": False
+          }
+          with open("build-system/prostogram-ci-configuration.json", "w") as f:
+              json.dump(config, f)
+          PY
+
+      - name: Import temporary CI signing certificate
+        run: python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+
+      - name: Build arm64 IPA
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          set -euo pipefail
+          BUILD_NUMBER="$(git rev-list --count HEAD)"
+          python3 -u build-system/Make/Make.py \
+            --bazelUserRoot="/private/var/tmp/_bazel_containerhost" \
+            build \
+            --configurationPath="build-system/prostogram-ci-configuration.json" \
+            --codesigningInformationPath="build-system/fake-codesigning" \
+            --configuration=release_arm64 \
+            --buildNumber="$BUILD_NUMBER"
+          mkdir -p build/prostogram-artifacts
+          find bazel-out -path '*/bin/Telegram/Telegram.ipa' -print -exec cp {} build/prostogram-artifacts/ProstoGram-unsigned.ipa \;
+          test -s build/prostogram-artifacts/ProstoGram-unsigned.ipa
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProstoGram-unsigned-IPA
+          path: build/prostogram-artifacts/ProstoGram-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7

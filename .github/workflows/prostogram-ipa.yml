@@ -13,8 +13,7 @@ concurrency:
 jobs:
   build-unsigned-ipa:
     name: Build unsigned iOS IPA
-    # Use Intel macOS to avoid the ARM64 runner-capacity issue. Xcode 27 is ARM-only;
-    # this runner provides Xcode 26.6, which is explicitly accepted by Make.py below.
+    # Use Intel macOS to avoid the ARM64 runner-capacity issue.
     runs-on: macos-26-intel
     timeout-minutes: 360
     steps:
@@ -39,7 +38,6 @@ jobs:
           echo "Available Xcode installations:"
           ls -1 /Applications | grep '^Xcode' || true
 
-          # macos-26-intel currently ships Xcode 26.6. Keep the toolchain explicit.
           XCODE_PATH="/Applications/Xcode_26.6.app/Contents/Developer"
           if [ ! -d "$XCODE_PATH" ]; then
             echo "::error::Expected Xcode 26.6 at $XCODE_PATH"
@@ -48,10 +46,14 @@ jobs:
           sudo xcode-select -s "$XCODE_PATH"
 
           PINNED_XCODE="$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
-          ACTUAL_XCODE="$(xcodebuild -version | awk '/^Xcode / {print $2; exit}')"
+          # Capture the complete output before parsing it. Piping xcodebuild directly
+          # into awk can close stdout early and crash xcodebuild with Broken pipe.
+          XCODE_VERSION_OUTPUT="$(xcodebuild -version)"
+          printf '%s\n' "$XCODE_VERSION_OUTPUT"
+          ACTUAL_XCODE="${XCODE_VERSION_OUTPUT#Xcode }"
+          ACTUAL_XCODE="${ACTUAL_XCODE%%$'\n'*}"
           echo "Repository-pinned Xcode: $PINNED_XCODE"
           echo "Runner Xcode: $ACTUAL_XCODE"
-          xcodebuild -version
           xcodebuild -showsdks
 
           if [ "$PINNED_XCODE" != "$ACTUAL_XCODE" ]; then
@@ -137,7 +139,6 @@ jobs:
           rm -rf "$OUTPUT_PATH"
           mkdir -p "$OUTPUT_PATH"
 
-          # Make.py's build command produces this exact Bazel output path.
           if [ ! -s "$IPA_PATH" ]; then
             echo "::error::Telegram build finished without producing $IPA_PATH"
             find bazel-bin -name '*.ipa' -print 2>/dev/null || true

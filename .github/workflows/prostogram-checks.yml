@@ -29,7 +29,7 @@ jobs:
           test -f prototypes/ProstoGramTheme/README.md
           echo "Repository metadata checks passed."
 
-      - name: Validate ProstoGram theme tokens
+      - name: Validate ProstoGram Material 3 tokens and contrast
         shell: bash
         run: |
           set -euo pipefail
@@ -46,11 +46,39 @@ jobs:
               "background", "surface", "surfaceContainer", "surfaceContainerHigh",
               "onSurface", "onSurfaceVariant", "outline", "error", "onError"
           }
+          contrast_pairs = (
+              ("primary", "onPrimary"),
+              ("primaryContainer", "onPrimaryContainer"),
+              ("secondary", "onSecondary"),
+              ("secondaryContainer", "onSecondaryContainer"),
+              ("tertiary", "onTertiary"),
+              ("tertiaryContainer", "onTertiaryContainer"),
+              ("background", "onSurface"),
+              ("surface", "onSurface"),
+              ("surfaceContainer", "onSurface"),
+              ("surfaceContainerHigh", "onSurface"),
+              ("error", "onError"),
+          )
+
+          def luminance(hex_color):
+              channels = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+              linear = [
+                  channel / 12.92 if channel <= 0.04045
+                  else ((channel + 0.055) / 1.055) ** 2.4
+                  for channel in channels
+              ]
+              return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+          def contrast_ratio(first, second):
+              lighter, darker = sorted((luminance(first), luminance(second)), reverse=True)
+              return (lighter + 0.05) / (darker + 0.05)
+
           for scheme in ("light", "dark"):
               colors = data[scheme]
               missing = required_roles - colors.keys()
               if missing:
                   raise SystemExit(f"{scheme} scheme is missing roles: {sorted(missing)}")
+
               invalid = {
                   key: value for key, value in colors.items()
                   if not isinstance(value, str) or len(value) != 7
@@ -58,7 +86,19 @@ jobs:
               }
               if invalid:
                   raise SystemExit(f"{scheme} scheme has invalid hex colors: {invalid}")
+
+              failures = []
+              for foreground, background in contrast_pairs:
+                  ratio = contrast_ratio(colors[foreground], colors[background])
+                  if ratio < 4.5:
+                      failures.append(f"{foreground}/{background}: {ratio:.2f}:1")
+              if failures:
+                  raise SystemExit(
+                      f"{scheme} scheme fails WCAG AA normal-text contrast: "
+                      + ", ".join(failures)
+                  )
+
           assert data["appearance"]["mode"] == "system"
           assert data["accent"]["default"] in data["accent"]["available"]
-          print("ProstoGram Material 3 tokens are valid.")
+          print("ProstoGram Material 3 tokens pass role, format, and WCAG AA contrast checks.")
           PY

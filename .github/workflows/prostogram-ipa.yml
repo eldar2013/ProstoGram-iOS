@@ -13,7 +13,9 @@ concurrency:
 jobs:
   build-unsigned-ipa:
     name: Build unsigned iOS IPA
-    runs-on: macos-latest
+    # Use Intel macOS to avoid the ARM64 runner-capacity issue. Xcode 27 is ARM-only;
+    # this runner provides Xcode 26.6, which is explicitly accepted by Make.py below.
+    runs-on: macos-26-intel
     timeout-minutes: 360
     steps:
       - name: Checkout ProstoGram source
@@ -23,24 +25,38 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
-      - name: Inspect runner and select pinned Xcode
+      - name: Inspect Intel runner and select installed Xcode
         shell: bash
         run: |
           set -euo pipefail
-          echo "Runner: $(sw_vers -productVersion)"
-          echo "Available Xcode installations:"
-          ls -1 /Applications | grep '^Xcode' || true
-          XCODE_VERSION="$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
-          XCODE_PATH="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
-          if [ -d "$XCODE_PATH" ]; then
-            sudo xcode-select -s "$XCODE_PATH"
-          else
-            echo "::error::Pinned Xcode ${XCODE_VERSION} is not installed on this runner."
-            xcodebuild -version || true
+          echo "Runner macOS: $(sw_vers -productVersion)"
+          echo "Runner architecture: $(uname -m)"
+          if [ "$(uname -m)" != "x86_64" ]; then
+            echo "::error::Expected an Intel x86_64 runner."
             exit 1
           fi
+
+          echo "Available Xcode installations:"
+          ls -1 /Applications | grep '^Xcode' || true
+
+          # macos-26-intel currently ships Xcode 26.6. Keep the toolchain explicit.
+          XCODE_PATH="/Applications/Xcode_26.6.app/Contents/Developer"
+          if [ ! -d "$XCODE_PATH" ]; then
+            echo "::error::Expected Xcode 26.6 at $XCODE_PATH"
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_PATH"
+
+          PINNED_XCODE="$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
+          ACTUAL_XCODE="$(xcodebuild -version | awk '/^Xcode / {print $2; exit}')"
+          echo "Repository-pinned Xcode: $PINNED_XCODE"
+          echo "Runner Xcode: $ACTUAL_XCODE"
           xcodebuild -version
           xcodebuild -showsdks
+
+          if [ "$PINNED_XCODE" != "$ACTUAL_XCODE" ]; then
+            echo "::notice::Using runner Xcode $ACTUAL_XCODE instead of repository pin $PINNED_XCODE; Make.py will be invoked with --overrideXcodeVersion."
+          fi
 
       - name: Validate API secrets
         env:
@@ -97,13 +113,14 @@ jobs:
           set -euo pipefail
           python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
 
-      - name: Build arm64 IPA
+      - name: Build unsigned IPA with Telegram build system
         working-directory: /Users/Shared/telegram-ios
         shell: bash
         run: |
           set -euo pipefail
           python3 -u build-system/Make/Make.py \
             --bazelUserRoot="/private/var/tmp/_bazel_containerhost" \
+            --overrideXcodeVersion \
             build \
             --configurationPath="build-system/prostogram-ci-configuration.json" \
             --codesigningInformationPath="build-system/fake-codesigning" \
@@ -116,17 +133,20 @@ jobs:
         run: |
           set -euo pipefail
           OUTPUT_PATH="build/prostogram-artifacts"
+          IPA_PATH="bazel-bin/Telegram/Telegram.ipa"
           rm -rf "$OUTPUT_PATH"
           mkdir -p "$OUTPUT_PATH"
-          shopt -s nullglob
-          IPA_FILES=(bazel-out/applebin_ios-ios_arm*-opt-ST-*/bin/Telegram/Telegram.ipa)
-          if [ "${#IPA_FILES[@]}" -eq 0 ]; then
-            echo "::error::Build completed but no Telegram.ipa was found in Bazel output."
-            find bazel-out -name '*.ipa' -print 2>/dev/null || true
+
+          # Make.py's build command produces this exact Bazel output path.
+          if [ ! -s "$IPA_PATH" ]; then
+            echo "::error::Telegram build finished without producing $IPA_PATH"
+            find bazel-bin -name '*.ipa' -print 2>/dev/null || true
             exit 1
           fi
-          cp "${IPA_FILES[0]}" "$OUTPUT_PATH/ProstoGram-unsigned.ipa"
+
+          cp "$IPA_PATH" "$OUTPUT_PATH/ProstoGram-unsigned.ipa"
           test -s "$OUTPUT_PATH/ProstoGram-unsigned.ipa"
+          /usr/bin/unzip -t "$OUTPUT_PATH/ProstoGram-unsigned.ipa"
           ls -lh "$OUTPUT_PATH/ProstoGram-unsigned.ipa"
 
       - name: Upload unsigned IPA artifact

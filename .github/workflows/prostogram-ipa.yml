@@ -3,8 +3,6 @@ name: ProstoGram unsigned IPA
 on:
   push:
     branches: [ master ]
-    paths:
-      - ".github/workflows/prostogram-ipa.yml"
   workflow_dispatch:
 
 permissions:

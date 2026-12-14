@@ -46,9 +46,12 @@ See the upstream [Telegram iOS repository](https://github.com/TelegramMessenger/
 ### 3. Material 3 interface
 - [x] Define semantic color tokens for light and dark appearance in `prototypes/ProstoGramTheme/tokens.json`.
 - [x] Document adaptive appearance behavior and component integration rules in `prototypes/ProstoGramTheme/README.md`.
+- [x] Add a ProstoGram accent/theme factory to TelegramPresentationData, reusing Telegram's existing PresentationTheme engine.
+- [ ] Connect the factory to the app's persisted appearance preference and presentation-data update pipeline.
 - [ ] Audit navigation, chat list, chat screen, settings, and dialogs.
 - [ ] Implement Material 3 components incrementally while preserving accessibility and iOS conventions.
 - [ ] Add dynamic type, VoiceOver labels, and contrast checks.
+- [ ] Build and visually verify light and dark themes on simulator and device.
 
 ### 4. ProstoGram settings entry
 - [ ] Add a native `ProstoGram Settings` row inside Telegram's existing Settings screen, using the existing list-row style and navigation conventions.
@@ -65,7 +68,7 @@ See the upstream [Telegram iOS repository](https://github.com/TelegramMessenger/
 
 ### Current implementation status
 
-The first design-system foundation is committed: semantic light/dark color roles, olive/lime/lemon accent options, and CI validation of the token file. These are design specifications, not yet runtime UI changes. Runtime integration must map the tokens into Telegram's existing theme model incrementally. The next planned UI change is a dedicated ProstoGram Settings entry inside Telegram's existing Settings screen; the entry and destination are not implemented yet.
+The design foundation contains semantic light/dark color roles and olive/lime/lemon accent presets. A Swift theme factory now maps those accents into Telegram's existing `PresentationTheme` model without replacing its theme engine. The factory is not yet selected by the app's runtime presentation-data pipeline, so this commit alone does not change the visible app UI. The next implementation step is to persist the ProstoGram appearance choice and connect it to the existing presentation-data update flow. No simulator build or device test has been claimed.
 
 ## Working from an iPhone
 

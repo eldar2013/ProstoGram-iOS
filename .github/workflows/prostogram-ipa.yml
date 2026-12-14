@@ -46,8 +46,6 @@ jobs:
           sudo xcode-select -s "$XCODE_PATH"
 
           PINNED_XCODE="$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
-          # Capture the complete output before parsing it. Piping xcodebuild directly
-          # into awk can close stdout early and crash xcodebuild with Broken pipe.
           XCODE_VERSION_OUTPUT="$(xcodebuild -version)"
           printf '%s\n' "$XCODE_VERSION_OUTPUT"
           ACTUAL_XCODE="${XCODE_VERSION_OUTPUT#Xcode }"
@@ -101,6 +99,20 @@ jobs:
           os.makedirs("build-system", exist_ok=True)
           with open("build-system/prostogram-ci-configuration.json", "w") as f:
               json.dump(config, f)
+
+          # Telegram's versions.json carries the ARM64 Bazel checksum.
+          # This job runs on Intel, so use the official Bazel 9.2.0 x86_64
+          # release checksum instead. The source checkout remains unchanged.
+          versions_path = "versions.json"
+          with open(versions_path) as f:
+              versions = json.load(f)
+          bazel_version = versions["bazel"].split(":", 1)[0]
+          if bazel_version != "9.2.0":
+              raise SystemExit(f"Unexpected Bazel version: {bazel_version}")
+          versions["bazel"] = bazel_version + ":14c9bcb01303b38192e0e2895051c1bcf19bf89d7e416f5aeeeb48b6b624cfbf"
+          with open(versions_path, "w") as f:
+              json.dump(versions, f, indent=4)
+          print("Configured official Bazel 9.2.0 Intel checksum.")
           PY
 
           OFFSET="$(cat build_number_offset)"

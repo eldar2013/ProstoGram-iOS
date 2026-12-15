@@ -1,0 +1,250 @@
+name: ProstoGram iOS build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prostogram-ios-build
+  cancel-in-progress: false
+
+jobs:
+  build-unsigned-ipa:
+    name: Build unsigned iOS IPA
+    # Use Intel macOS to avoid the ARM64 runner-capacity issue.
+    runs-on: macos-26-intel
+    timeout-minutes: 360
+    steps:
+      - name: Checkout ProstoGram source
+        uses: actions/checkout@v4
+        with:
+          ref: feature/prostogram-material3-runtime
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Inspect Intel runner and select installed Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Runner macOS: $(sw_vers -productVersion)"
+          echo "Runner architecture: $(uname -m)"
+          if [ "$(uname -m)" != "x86_64" ]; then
+            echo "::error::Expected an Intel x86_64 runner."
+            exit 1
+          fi
+
+          echo "Available Xcode installations:"
+          ls -1 /Applications | grep '^Xcode' || true
+
+          XCODE_PATH="/Applications/Xcode_26.6.app/Contents/Developer"
+          if [ ! -d "$XCODE_PATH" ]; then
+            echo "::error::Expected Xcode 26.6 at $XCODE_PATH"
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_PATH"
+
+          PINNED_XCODE="$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
+          XCODE_VERSION_OUTPUT="$(xcodebuild -version)"
+          printf '%s\n' "$XCODE_VERSION_OUTPUT"
+          ACTUAL_XCODE="${XCODE_VERSION_OUTPUT#Xcode }"
+          ACTUAL_XCODE="${ACTUAL_XCODE%%$'\n'*}"
+          echo "Repository-pinned Xcode: $PINNED_XCODE"
+          echo "Runner Xcode: $ACTUAL_XCODE"
+          xcodebuild -showsdks
+
+          if [ "$PINNED_XCODE" != "$ACTUAL_XCODE" ]; then
+            echo "::notice::Using runner Xcode $ACTUAL_XCODE instead of repository pin $PINNED_XCODE; Make.py will be invoked with --overrideXcodeVersion."
+          fi
+
+      - name: Validate API secrets
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$API_ID" || { echo "::error::Missing API_ID repository secret"; exit 1; }
+          test -n "$API_HASH" || { echo "::error::Missing API_HASH repository secret"; exit 1; }
+          echo "Telegram API credentials are present (values are not printed)."
+
+      - name: Prepare canonical source directory and build configuration
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /Users/Shared
+          sudo rm -rf /Users/Shared/telegram-ios
+          cp -R "$GITHUB_WORKSPACE" /Users/Shared/telegram-ios
+          cd /Users/Shared/telegram-ios
+
+          python3 - <<'PY'
+          import json, os
+          config = {
+              "bundle_id": "ph.telegra.Telegraph",
+              "api_id": os.environ["API_ID"],
+              "api_hash": os.environ["API_HASH"],
+              "team_id": "C67CF9S4VU",
+              "is_internal_build": "true",
+              "is_appstore_build": "false",
+              "appstore_id": "0",
+              "app_specific_url_scheme": "tg",
+              "premium_iap_product_id": "",
+              "enable_siri": False,
+              "enable_icloud": False
+          }
+          os.makedirs("build-system", exist_ok=True)
+          with open("build-system/prostogram-ci-configuration.json", "w") as f:
+              json.dump(config, f)
+
+          # Telegram's versions.json carries the ARM64 Bazel checksum.
+          # This job runs on Intel, so use the official Bazel 9.2.0 x86_64
+          # release checksum instead. The source checkout remains unchanged.
+          versions_path = "versions.json"
+          with open(versions_path) as f:
+              versions = json.load(f)
+          bazel_version = versions["bazel"].split(":", 1)[0]
+          if bazel_version != "9.2.0":
+              raise SystemExit(f"Unexpected Bazel version: {bazel_version}")
+          versions["bazel"] = bazel_version + ":14c9bcb01303b38192e0e2895051c1bcf19bf89d7e416f5aeeeb48b6b624cfbf"
+          with open(versions_path, "w") as f:
+              json.dump(versions, f, indent=4)
+          print("Configured official Bazel 9.2.0 Intel checksum.")
+
+          # The repository pins Lean and WASI SDK for Apple Silicon, but this CI
+          # runner is Intel. Select the official x86_64 release assets instead.
+          module_path = "MODULE.bazel"
+          with open(module_path) as f:
+              module = f.read()
+          replacements = [
+              (
+                  "https://github.com/leanprover/lean4/releases/download/v4.34.1/lean-4.34.1-darwin_aarch64.tar.zst",
+                  "https://github.com/leanprover/lean4/releases/download/v4.34.1/lean-4.34.1-darwin.tar.zst",
+              ),
+              (
+                  "65f22a4f047738ec742667b3247e836a86ebf06eabc12655c3dee00637e37866",
+                  "c2fee70250444e46c1106a27bddfef948d1e563eef431eaac05bb946b2f73d3a",
+              ),
+              ("lean-4.34.1-darwin_aarch64", "lean-4.34.1-darwin"),
+              (
+                  "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-33/wasi-sdk-33.0-arm64-macos.tar.gz",
+                  "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-33/wasi-sdk-33.0-x86_64-macos.tar.gz",
+              ),
+              (
+                  "85c997a2665ead91673b5bb88b7d0df3fc8900df3bfa244f720d478187bbdc78",
+                  "18f3f201ba9734e6a4455b0b6410690395a55e9ffa9f6f5066f66083a94b93b3",
+              ),
+              ("wasi-sdk-33.0-arm64-macos", "wasi-sdk-33.0-x86_64-macos"),
+          ]
+          for old, new in replacements:
+              if old not in module:
+                  raise SystemExit(f"Expected architecture-specific entry not found: {old}")
+              module = module.replace(old, new, 1)
+          with open(module_path, "w") as f:
+              f.write(module)
+          print("Configured official Intel Lean 4.34.1 and WASI SDK 33 toolchains.")
+
+          # Provisioning profiles remain required for an iOS device build.
+          # They are regenerated with the repository's synthetic CI certificate
+          # in the next step, with refreshed dates. The IPA remains unsigned.
+
+          PY
+
+          OFFSET="$(cat build_number_offset)"
+          COUNT="$(git rev-list --count HEAD)"
+          echo "BUILD_NUMBER=$((COUNT + OFFSET))" >> "$GITHUB_ENV"
+          echo "APP_VERSION=$(python3 -c 'import json; print(json.load(open("versions.json"))["app"])')" >> "$GITHUB_ENV"
+          echo "Canonical source directory prepared."
+
+      - name: Import upstream CI signing assets
+        working-directory: /Users/Shared/telegram-ios
+        run: |
+          set -euo pipefail
+          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+
+      - name: Regenerate synthetic CI provisioning profiles
+        working-directory: /Users/Shared/telegram-ios
+        shell: bash
+        run: |
+          set -euo pipefail
+          GENERATED_CODESIGNING="build-system/prostogram-ci-codesigning"
+          rm -rf "$GENERATED_CODESIGNING"
+          mkdir -p "$GENERATED_CODESIGNING/profiles" "$GENERATED_CODESIGNING/certs"
+
+          python3 -u build-system/Make/Make.py \
+            generate-verification-profiles \
+            --configurationPath="build-system/prostogram-ci-configuration.json" \
+            --codesigningInformationPath="build-system/fake-codesigning" \
+            --destination="$GENERATED_CODESIGNING/profiles" \
+            --certsPath="build-system/fake-codesigning/certs"
+
+          cp -R build-system/fake-codesigning/certs/. "$GENERATED_CODESIGNING/certs/"
+
+          python3 - <<'PY'
+          import datetime
+          import os
+          import subprocess
+          import tempfile
+          import plistlib
+
+          profile_dir = "build-system/prostogram-ci-codesigning/profiles"
+          profiles = [name for name in os.listdir(profile_dir) if name.endswith(".mobileprovision")]
+          if not profiles:
+              raise SystemExit("No regenerated provisioning profiles were produced")
+
+          now = datetime.datetime.now(datetime.timezone.utc)
+          for name in sorted(profiles):
+              path = os.path.join(profile_dir, name)
+              decoded = subprocess.check_output(["security", "cms", "-D", "-i", path])
+              profile = plistlib.loads(decoded)
+              expiry = profile.get("ExpirationDate")
+              if expiry is None or expiry.replace(tzinfo=datetime.timezone.utc) <= now:
+                  raise SystemExit(f"Regenerated profile is still expired: {name}")
+              print(f"Validated {name}: expires {expiry.isoformat()}")
+          PY
+
+      - name: Build unsigned IPA with Telegram build system
+        working-directory: /Users/Shared/telegram-ios
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u build-system/Make/Make.py \
+            --bazelUserRoot="/private/var/tmp/_bazel_containerhost" \
+            --overrideXcodeVersion \
+            build \
+            --configurationPath="build-system/prostogram-ci-configuration.json" \
+            --codesigningInformationPath="build-system/prostogram-ci-codesigning" \
+            --configuration=release_arm64 \
+            --buildNumber="$BUILD_NUMBER"
+
+      - name: Collect and validate IPA
+        working-directory: /Users/Shared/telegram-ios
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT_PATH="build/prostogram-artifacts"
+          IPA_PATH="bazel-bin/Telegram/Telegram.ipa"
+          rm -rf "$OUTPUT_PATH"
+          mkdir -p "$OUTPUT_PATH"
+
+          if [ ! -s "$IPA_PATH" ]; then
+            echo "::error::Telegram build finished without producing $IPA_PATH"
+            find bazel-bin -name '*.ipa' -print 2>/dev/null || true
+            exit 1
+          fi
+
+          cp "$IPA_PATH" "$OUTPUT_PATH/ProstoGram-unsigned.ipa"
+          test -s "$OUTPUT_PATH/ProstoGram-unsigned.ipa"
+          /usr/bin/unzip -t "$OUTPUT_PATH/ProstoGram-unsigned.ipa"
+          ls -lh "$OUTPUT_PATH/ProstoGram-unsigned.ipa"
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProstoGram-unsigned-IPA
+          path: /Users/Shared/telegram-ios/build/prostogram-artifacts/ProstoGram-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7

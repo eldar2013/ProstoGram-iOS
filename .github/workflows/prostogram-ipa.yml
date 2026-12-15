@@ -147,6 +147,20 @@ jobs:
               f.write(module)
           print("Configured official Intel Lean 4.34.1 and WASI SDK 33 toolchains.")
 
+          # Keep the signed profile files intact for Make.py's APS-environment lookup,
+          # but omit them from Bazel bundles so expired CI profiles are not validated.
+          # The resulting IPA is unsigned and is not directly installable.
+          make_path = "build-system/Make/Make.py"
+          with open(make_path) as f:
+              make_source = f.read()
+          hook = '    bazel_command_line.set_profile_swift(arguments.profileSwift)\n'
+          injected = hook + '    if os.getenv("PROSTOGRAM_DISABLE_PROVISIONING_PROFILES") == "1":\n        bazel_command_line.set_disable_provisioning_profiles()\n'
+          if make_source.count(hook) != 1:
+              raise SystemExit("Could not uniquely locate Make.py build configuration hook")
+          with open(make_path, "w") as f:
+              f.write(make_source.replace(hook, injected, 1))
+          print("Configured CI build to omit expired provisioning profiles.")
+
           PY
 
           OFFSET="$(cat build_number_offset)"
@@ -163,6 +177,8 @@ jobs:
 
       - name: Build unsigned IPA with Telegram build system
         working-directory: /Users/Shared/telegram-ios
+        env:
+          PROSTOGRAM_DISABLE_PROVISIONING_PROFILES: "1"
         shell: bash
         run: |
           set -euo pipefail

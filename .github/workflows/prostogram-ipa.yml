@@ -147,19 +147,9 @@ jobs:
               f.write(module)
           print("Configured official Intel Lean 4.34.1 and WASI SDK 33 toolchains.")
 
-          # Keep the signed profile files intact for Make.py's APS-environment lookup,
-          # but omit them from Bazel bundles so expired CI profiles are not validated.
-          # The resulting IPA is unsigned and is not directly installable.
-          make_path = "build-system/Make/Make.py"
-          with open(make_path) as f:
-              make_source = f.read()
-          hook = '    bazel_command_line.set_profile_swift(arguments.profileSwift)\n'
-          injected = hook + '    if os.getenv("PROSTOGRAM_DISABLE_PROVISIONING_PROFILES") == "1":\n        bazel_command_line.set_disable_provisioning_profiles()\n'
-          if make_source.count(hook) != 1:
-              raise SystemExit("Could not uniquely locate Make.py build configuration hook")
-          with open(make_path, "w") as f:
-              f.write(make_source.replace(hook, injected, 1))
-          print("Configured CI build to omit expired provisioning profiles.")
+          # Provisioning profiles remain required for an iOS device build.
+          # They are regenerated with the repository's synthetic CI certificate
+          # in the next step, with refreshed dates. The IPA remains unsigned.
 
           PY
 
@@ -175,10 +165,49 @@ jobs:
           set -euo pipefail
           python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
 
+      - name: Regenerate synthetic CI provisioning profiles
+        working-directory: /Users/Shared/telegram-ios
+        shell: bash
+        run: |
+          set -euo pipefail
+          GENERATED_CODESIGNING="build-system/prostogram-ci-codesigning"
+          rm -rf "$GENERATED_CODESIGNING"
+          mkdir -p "$GENERATED_CODESIGNING/profiles" "$GENERATED_CODESIGNING/certs"
+
+          python3 -u build-system/Make/Make.py \
+            generate-verification-profiles \
+            --configurationPath="build-system/prostogram-ci-configuration.json" \
+            --codesigningInformationPath="build-system/fake-codesigning" \
+            --destination="$GENERATED_CODESIGNING/profiles" \
+            --certsPath="build-system/fake-codesigning/certs"
+
+          cp -R build-system/fake-codesigning/certs/. "$GENERATED_CODESIGNING/certs/"
+
+          python3 - <<'PY'
+          import datetime
+          import os
+          import subprocess
+          import tempfile
+          import plistlib
+
+          profile_dir = "build-system/prostogram-ci-codesigning/profiles"
+          profiles = [name for name in os.listdir(profile_dir) if name.endswith(".mobileprovision")]
+          if not profiles:
+              raise SystemExit("No regenerated provisioning profiles were produced")
+
+          now = datetime.datetime.now(datetime.timezone.utc)
+          for name in sorted(profiles):
+              path = os.path.join(profile_dir, name)
+              decoded = subprocess.check_output(["security", "cms", "-D", "-i", path])
+              profile = plistlib.loads(decoded)
+              expiry = profile.get("ExpirationDate")
+              if expiry is None or expiry.replace(tzinfo=datetime.timezone.utc) <= now:
+                  raise SystemExit(f"Regenerated profile is still expired: {name}")
+              print(f"Validated {name}: expires {expiry.isoformat()}")
+          PY
+
       - name: Build unsigned IPA with Telegram build system
         working-directory: /Users/Shared/telegram-ios
-        env:
-          PROSTOGRAM_DISABLE_PROVISIONING_PROFILES: "1"
         shell: bash
         run: |
           set -euo pipefail
@@ -187,7 +216,7 @@ jobs:
             --overrideXcodeVersion \
             build \
             --configurationPath="build-system/prostogram-ci-configuration.json" \
-            --codesigningInformationPath="build-system/fake-codesigning" \
+            --codesigningInformationPath="build-system/prostogram-ci-codesigning" \
             --configuration=release_arm64 \
             --buildNumber="$BUILD_NUMBER"
 

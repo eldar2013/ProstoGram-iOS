@@ -1,6 +1,9 @@
 name: ProstoGram iOS build
 
 on:
+  push:
+    branches:
+      - feature/prostogram-material3-runtime
   workflow_dispatch:
 
 permissions:

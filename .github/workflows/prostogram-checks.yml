@@ -16,8 +16,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        # These checks only inspect tracked files. Do not initialize third-party
+        # submodules here: the fork's tgcalls URL is not publicly cloneable.
         with:
-          submodules: recursive
+          submodules: false
 
       - name: Verify repository metadata
         shell: bash

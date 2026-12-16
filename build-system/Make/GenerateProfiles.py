@@ -7,6 +7,7 @@ import plistlib
 import argparse
 import subprocess
 import base64
+import datetime
 
 from BuildEnvironment import run_executable_with_output, check_run_system
 
@@ -117,6 +118,17 @@ def process_provisioning_profile(source, destination, certificate_data, signing_
 
     # Remove the DER-Encoded-Profile (signature)
     run_executable_with_output('plutil', arguments=['-remove', 'DER-Encoded-Profile', parsed_plist_file])
+
+    # These are synthetic CI verification profiles, not Apple-issued profiles.
+    # Refresh their dates before re-signing so Bazel's device-build validation
+    # does not reject the upstream test profiles after their embedded expiry.
+    with open(parsed_plist_file, 'rb') as file:
+        profile = plistlib.load(file)
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    profile['CreationDate'] = now
+    profile['ExpirationDate'] = now + datetime.timedelta(days=365)
+    with open(parsed_plist_file, 'wb') as file:
+        plistlib.dump(profile, file, fmt=plistlib.FMT_XML)
 
     # Sign with the certificate from the temporary keychain
     run_executable_with_output('security', arguments=[

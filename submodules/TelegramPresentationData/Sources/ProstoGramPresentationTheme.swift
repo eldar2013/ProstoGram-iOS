@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import TelegramUIPreferences
 
 /// ProstoGram's supported accent presets. Colors are mapped to Telegram's existing
 /// PresentationTheme model so the upstream theme engine remains the source of truth.

@@ -27,6 +27,14 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      - name: Restore Bazel cache
+        uses: actions/cache@v4
+        with:
+          path: /private/var/tmp/_bazel_containerhost
+          key: ${{ runner.os }}-bazel-${{ hashFiles('versions.json', 'MODULE.bazel', 'build-system/Make/Make.py') }}
+          restore-keys: |
+            ${{ runner.os }}-bazel-
+
       - name: Inspect Intel runner and select installed Xcode
         shell: bash
         run: |

@@ -18,13 +18,6 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-config_setting(
-    name = "ios_sdk_has_screencapturekit",
-    values = {
-        "define": "ios_sdk_has_screencapturekit=1",
-    },
-)
-
 plist_fragment(
     name = "TelegramCallsUIBundleInfoPlist",
     extension = "plist",
@@ -58,15 +51,6 @@ swift_library(
     copts = [
         "-warnings-as-errors",
     ],
-    # ScreenCaptureKit is only present in the iOS 27+ SDK. Weak-link it on device builds
-    # when the selected Xcode SDK actually provides it; older SDKs must not pass it to ld.
-    linkopts = select({
-        "@build_bazel_apple_support//constraints:simulator": [],
-        "//conditions:default": select({
-            ":ios_sdk_has_screencapturekit": ["-Wl,-weak_framework,ScreenCaptureKit"],
-            "//conditions:default": [],
-        }),
-    }),
     data = [
         ":TelegramCallsUIBundle",
     ],

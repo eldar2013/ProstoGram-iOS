@@ -8,8 +8,11 @@ swift_library(
     srcs = glob([
         "Sources/**/*.swift",
     ]),
+    # Xcode 26.6 / Swift 6.2 crashes in OSSACompleteLifetime while optimizing
+    # this upstream module. Keep this isolated target unoptimized as a CI workaround.
     copts = [
         "-warnings-as-errors",
+        "-Onone",
     ],
     deps = [
         "//submodules/AsyncDisplayKit",

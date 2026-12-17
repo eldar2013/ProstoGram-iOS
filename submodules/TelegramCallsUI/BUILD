@@ -18,6 +18,13 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+config_setting(
+    name = "ios_sdk_has_screencapturekit",
+    values = {
+        "define": "ios_sdk_has_screencapturekit=1",
+    },
+)
+
 plist_fragment(
     name = "TelegramCallsUIBundleInfoPlist",
     extension = "plist",
@@ -51,11 +58,14 @@ swift_library(
     copts = [
         "-warnings-as-errors",
     ],
-    # ScreenCaptureKit (in-app screen sharing, iOS 27) is in the device SDK only: weak, so iOS 15-26
-    # launch, and not on the simulator, whose SDK has no such framework to link against.
+    # ScreenCaptureKit is only present in the iOS 27+ SDK. Weak-link it on device builds
+    # when the selected Xcode SDK actually provides it; older SDKs must not pass it to ld.
     linkopts = select({
         "@build_bazel_apple_support//constraints:simulator": [],
-        "//conditions:default": ["-Wl,-weak_framework,ScreenCaptureKit"],
+        "//conditions:default": select({
+            ":ios_sdk_has_screencapturekit": ["-Wl,-weak_framework,ScreenCaptureKit"],
+            "//conditions:default": [],
+        }),
     }),
     data = [
         ":TelegramCallsUIBundle",

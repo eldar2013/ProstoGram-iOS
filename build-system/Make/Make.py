@@ -206,6 +206,17 @@ class BazelCommandLine:
         if JSCImportCheck.switch_set(configuration):
             self.configuration_args.append(JSCImportCheck.SWITCH_DEFINE)
 
+        # ScreenCaptureKit was added to the iOS device SDK in iOS 27. The BUILD target
+        # weak-links it only when this define is present, avoiding an ld lookup failure
+        # with older SDKs (for example Xcode 26.6 / iOS 26.5).
+        sdk_version = subprocess.check_output(
+            ['xcrun', '--sdk', 'iphoneos', '--show-sdk-version'],
+            text=True
+        ).strip()
+        sdk_major_version = int(sdk_version.split('.', 1)[0])
+        if sdk_major_version >= 27:
+            self.configuration_args.append('--define=ios_sdk_has_screencapturekit=1')
+
     def set_watch_app(self, api_id, api_hash, signing_identity, provisioning_profile):
         self.embed_watch_app = True
         self.watch_api_id = api_id

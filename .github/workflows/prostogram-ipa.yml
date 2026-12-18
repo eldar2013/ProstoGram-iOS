@@ -244,6 +244,17 @@ jobs:
               print(f"Validated {name}: expires {expiry.isoformat()}")
           PY
 
+      - name: Import trusted synthetic CI identity for Bazel
+        working-directory: /Users/Shared/telegram-ios
+        shell: bash
+        run: |
+          set -euo pipefail
+          # GenerateProfiles.py uses and then removes its own temporary keychain.
+          # Re-import the same synthetic identity into the build keychain after
+          # profile generation so rules_apple can match the profile certificate.
+          python3 -u build-system/Make/ImportCertificates.py \
+            --path build-system/prostogram-ci-codesigning/certs
+
       - name: Build unsigned IPA with Telegram build system
         working-directory: /Users/Shared/telegram-ios
         shell: bash

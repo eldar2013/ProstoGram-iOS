@@ -24,8 +24,37 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: feature/prostogram-material3-runtime
-          submodules: recursive
+          # Submodules are initialized in a dedicated retrying step below.
+          # actions/checkout's one-shot recursive update can fail on transient
+          # GitHub connection resets before the build job gets started.
+          submodules: false
           fetch-depth: 0
+
+      - name: Initialize Git submodules with retries
+        shell: bash
+        run: |
+          set -euo pipefail
+          git submodule sync --recursive
+
+          for attempt in 1 2 3 4 5; do
+            echo "Submodule initialization attempt $attempt/5"
+            if git -c http.version=HTTP/1.1 \
+                   -c http.lowSpeedLimit=1000 \
+                   -c http.lowSpeedTime=60 \
+                   submodule update --init --recursive --jobs 1; then
+              echo "All Git submodules initialized successfully."
+              exit 0
+            fi
+
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::Git submodule initialization failed after 5 attempts."
+              exit 1
+            fi
+
+            delay=$((attempt * 15))
+            echo "Transient submodule download failure; retrying in ${delay}s."
+            sleep "$delay"
+          done
 
       - name: Restore Bazel cache
         uses: actions/cache@v4

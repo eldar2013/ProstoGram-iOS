@@ -229,7 +229,6 @@ jobs:
             --configurationPath="build-system/prostogram-ci-configuration.json" \
             --codesigningInformationPath="build-system/prostogram-ci-codesigning" \
             --configuration=release_arm64 \
-            --disableProvisioningProfiles \
             --buildNumber="$BUILD_NUMBER"
 
       - name: Collect and validate IPA

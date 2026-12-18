@@ -1,6 +1,7 @@
 import os
 import sys
 import argparse
+import shlex
 
 from BuildEnvironment import run_executable_with_output
 
@@ -28,7 +29,7 @@ def import_certificates(certificatesPath):
     ], check_result=True)
 
     existing_keychains = run_executable_with_output('security', arguments=['list-keychains', '-d', 'user'])
-    existing_keychains.replace('"', '')
+    existing_keychains = shlex.split(existing_keychains)
 
     run_executable_with_output('security', arguments=[
         'list-keychains',
@@ -36,7 +37,7 @@ def import_certificates(certificatesPath):
         'user',
         '-s',
         keychain_name,
-        existing_keychains
+        *existing_keychains
     ], check_result=True)
 
     run_executable_with_output('security', arguments=['set-keychain-settings', keychain_name])
@@ -56,7 +57,7 @@ def import_certificates(certificatesPath):
                 '/usr/bin/codesign',
                 '-T',
                 '/usr/bin/security'
-            ], check_result=False)
+            ], check_result=file_path.endswith('.p12'))
 
     run_executable_with_output('security', arguments=[
         'import',
@@ -70,6 +71,13 @@ def import_certificates(certificatesPath):
         '-T',
         '/usr/bin/security'
     ], check_result=False)
+
+    identities = run_executable_with_output('security', arguments=[
+        'find-identity', '-v', '-p', 'codesigning', keychain_name
+    ], check_result=True)
+    if 'valid identities found' not in identities or '0 valid identities found' in identities:
+        raise RuntimeError('No valid code-signing identity was imported into the CI keychain: {}'.format(identities))
+    print(identities)
 
     run_executable_with_output('security', arguments=[
         'set-key-partition-list',

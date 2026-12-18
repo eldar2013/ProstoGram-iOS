@@ -170,11 +170,9 @@ jobs:
           echo "APP_VERSION=$(python3 -c 'import json; print(json.load(open("versions.json"))["app"])')" >> "$GITHUB_ENV"
           echo "Canonical source directory prepared."
 
-      - name: Import upstream CI signing assets
-        working-directory: /Users/Shared/telegram-ios
-        run: |
-          set -euo pipefail
-          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+      # The synthetic CI identity is imported only by GenerateProfiles.py
+      # to create build-time verification profiles. No Apple Developer
+      # certificate or personal signing credentials are needed in CI.
 
       - name: Regenerate synthetic CI provisioning profiles
         working-directory: /Users/Shared/telegram-ios

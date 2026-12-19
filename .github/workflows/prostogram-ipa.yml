@@ -205,10 +205,10 @@ jobs:
 
       - name: Regenerate synthetic CI provisioning profiles
         working-directory: /Users/Shared/telegram-ios
-        shell: bash
-        run: |
         env:
           PROSTOGRAM_KEEP_GENERATE_PROFILES_KEYCHAIN: "1"
+        shell: bash
+        run: |
           set -euo pipefail
           GENERATED_CODESIGNING="build-system/prostogram-ci-codesigning"
           rm -rf "$GENERATED_CODESIGNING"

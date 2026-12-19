@@ -72,16 +72,6 @@ def import_certificates(certificatesPath):
         '/usr/bin/security'
     ], check_result=False)
 
-    # The CI certificate is self-signed. Trust its public certificate for code
-    # signing so macOS exposes the imported certificate/private-key pair as a
-    # valid identity to rules_apple during Bazel's extension processing.
-    public_certificate = os.path.join(certificatesPath, 'Public.cer')
-    if os.path.exists(public_certificate):
-        run_executable_with_output('security', arguments=[
-            'add-trusted-cert', '-r', 'trustRoot', '-p', 'codeSign',
-            '-k', keychain_name, public_certificate
-        ], check_result=True)
-
     identities = run_executable_with_output('security', arguments=[
         'find-identity', '-v', '-p', 'codesigning', keychain_name
     ], check_result=True)

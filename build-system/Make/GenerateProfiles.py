@@ -178,4 +178,7 @@ def generate_provisioning_profiles(source_path, destination_path, certs_path):
             len([f for f in os.listdir(destination_path) if f.endswith('.mobileprovision')])
         ))
     finally:
-        cleanup_temp_keychain(keychain_name)
+        if os.environ.get('PROSTOGRAM_KEEP_GENERATE_PROFILES_KEYCHAIN') == '1':
+            print('Keeping generated-profile keychain available for the Bazel build.')
+        else:
+            cleanup_temp_keychain(keychain_name)

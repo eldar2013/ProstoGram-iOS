@@ -223,12 +223,19 @@ func managedReadReactionOrPollVoteActions(postbox: Postbox, network: Network, st
 }
 
 private func synchronizeConsumeMessageContents(transaction: Transaction, postbox: Postbox, network: Network, stateManager: AccountStateManager, id: MessageId) -> Signal<Void, NoError> {
+    let hideReadReceipts = ProstoGramSettingsStore.current(accountPeerId: stateManager.accountPeerId).hideReadReceipts
     if id.peerId.namespace == Namespaces.Peer.CloudUser || id.peerId.namespace == Namespaces.Peer.CloudGroup {
-        return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
+        let request: Signal<Api.messages.AffectedMessages?, NoError>
+        if hideReadReceipts {
+            request = .single(nil)
+        } else {
+            request = requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
             |> map(Optional.init)
             |> `catch` { _ -> Signal<Api.messages.AffectedMessages?, NoError> in
                 return .single(nil)
             }
+        }
+        return request
             |> mapToSignal { result -> Signal<Void, NoError> in
                 if let result = result {
                     switch result {
@@ -259,10 +266,16 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, postbox
             }
     } else if id.peerId.namespace == Namespaces.Peer.CloudChannel {
         if let peer = transaction.getPeer(id.peerId), let inputChannel = apiInputChannel(peer) {
-            return requestRetryingTransientErrors(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" })
+            let request: Signal<Api.Bool, NoError>
+            if hideReadReceipts {
+                request = .single(.boolFalse)
+            } else {
+                request = requestRetryingTransientErrors(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" })
                 |> `catch` { _ -> Signal<Api.Bool, NoError> in
                     return .single(.boolFalse)
-                } |> mapToSignal { result -> Signal<Void, NoError> in
+                }
+            }
+            return request |> mapToSignal { result -> Signal<Void, NoError> in
                     return postbox.transaction { transaction -> Void in
                         acknowledgeMessageCounterRead(transaction: transaction, id: id)
                         transaction.setPendingMessageAction(type: .consumeUnseenPersonalMessage, id: id, action: nil)
@@ -292,12 +305,19 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, postbox
 }
 
 private func synchronizeReadMessageReactionsOrPollVotes(transaction: Transaction, postbox: Postbox, network: Network, stateManager: AccountStateManager, id: MessageId) -> Signal<Void, NoError> {
+    let hideReadReceipts = ProstoGramSettingsStore.current(accountPeerId: stateManager.accountPeerId).hideReadReceipts
     if id.peerId.namespace == Namespaces.Peer.CloudUser || id.peerId.namespace == Namespaces.Peer.CloudGroup {
-        return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
-        |> map(Optional.init)
-        |> `catch` { _ -> Signal<Api.messages.AffectedMessages?, NoError> in
-            return .single(nil)
+        let request: Signal<Api.messages.AffectedMessages?, NoError>
+        if hideReadReceipts {
+            request = .single(nil)
+        } else {
+            request = requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
+            |> map(Optional.init)
+            |> `catch` { _ -> Signal<Api.messages.AffectedMessages?, NoError> in
+                return .single(nil)
+            }
         }
+        return request
         |> mapToSignal { result -> Signal<Void, NoError> in
             if let result = result {
                 switch result {
@@ -335,10 +355,16 @@ private func synchronizeReadMessageReactionsOrPollVotes(transaction: Transaction
         }
     } else if id.peerId.namespace == Namespaces.Peer.CloudChannel {
         if let peer = transaction.getPeer(id.peerId), let inputChannel = apiInputChannel(peer) {
-            return requestRetryingTransientErrors(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" })
-            |> `catch` { _ -> Signal<Api.Bool, NoError> in
-                return .single(.boolFalse)
+            let request: Signal<Api.Bool, NoError>
+            if hideReadReceipts {
+                request = .single(.boolFalse)
+            } else {
+                request = requestRetryingTransientErrors(network.request(Api.functions.channels.readMessageContents(channel: inputChannel, id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "channels.readMessageContents" })
+                |> `catch` { _ -> Signal<Api.Bool, NoError> in
+                    return .single(.boolFalse)
+                }
             }
+            return request
             |> mapToSignal { result -> Signal<Void, NoError> in
                 return postbox.transaction { transaction -> Void in
                     acknowledgeMessageCounterRead(transaction: transaction, id: id)

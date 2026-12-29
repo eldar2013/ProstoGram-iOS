@@ -45,6 +45,7 @@ enum SettingsDestination {
     case stickers
     case passport
     case watch
+    case prostoGram
     case support
     case faq
     case tips
@@ -233,6 +234,8 @@ extension SettingsScreen {
             self.push(SecureIdAuthController(context: context, mode: .list))
         case .watch:
             self.trimPush(watchSettingsController(context: context))
+        case .prostoGram:
+            self.trimPush(prostoGramSettingsController(context: context))
         case .support:
             let presentationData = self.presentationData
             let supportPeer = Promise<EnginePeer.Id?>()

@@ -258,5 +258,10 @@ public func stringForMessageTimestampStatus(
         }
     }
     
+    if message.localTags.contains(.ProstoGramDeleted) {
+        let deletedLabel = prostoGramText(.deletedLabel, languageCode: strings.primaryComponent.languageCode)
+        dateText = "\(deletedLabel) · \(dateText)"
+    }
+    
     return dateText
 }

@@ -1,0 +1,32 @@
+name: Verify ProstoGram overlay
+on:
+  push:
+    branches: [tmp/prostogram-overlay]
+    paths-ignore: ['ProstoGram-iOS-mod.zip']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - shell: bash
+        run: |
+          set -euo pipefail
+          base=$(git rev-parse HEAD^)
+          [[ $base == 86bfc05* ]]
+          mapfile -t files < <(git diff --name-only HEAD^ HEAD -- . ':!.github')
+          for f in "${files[@]}"; do
+            if [[ $f == *.swift ]]; then swiftc -frontend -parse "$f"; fi
+          done
+          z=ProstoGram-iOS-mod.zip
+          zip -q "$z" "${files[@]}"
+          unzip -t "$z"
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
+          unzip -oq "$z" -d "$RUNNER_TEMP/base"
+          for f in "${files[@]}"; do cmp "$f" "$RUNNER_TEMP/base/$f"; done
+          git add -f "$z"
+          git -c user.name=github-actions -c user.email=github-actions[bot]@users.noreply.github.com commit -m 'Package verified overlay'
+          git push origin HEAD:refs/heads/tmp/prostogram-overlay

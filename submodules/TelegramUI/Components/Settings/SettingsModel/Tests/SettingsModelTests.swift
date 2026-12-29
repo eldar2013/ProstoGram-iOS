@@ -102,9 +102,9 @@ final class SettingsModelTests: XCTestCase {
 
     func testPassportOnlyWithValues() {
         var f = self.facts()
-        XCTAssertTrue(self.rows(f, in: .extra).isEmpty)
+        XCTAssertEqual(self.rows(f, in: .extra), [.prostoGram])
         f.hasPassport = true
-        XCTAssertEqual(self.rows(f, in: .extra), [.passport])
+        XCTAssertEqual(self.rows(f, in: .extra), [.passport, .prostoGram])
     }
 
     func testAccountLimitThreeOrFourWithPremiumTestsNotCounted() {

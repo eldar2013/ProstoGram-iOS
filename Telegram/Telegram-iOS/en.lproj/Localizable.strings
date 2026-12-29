@@ -17776,3 +17776,19 @@ Error: %8$@";
 "Wallet.Staking.ErrorNothingStaked" = "You have no staked Grams.";
 "Wallet.Staking.ErrorUnreachable" = "Couldn't reach the staking pool. Please try again.";
 "Wallet.Staking.ErrorInsufficientFunds" = "You need at least %@ in your wallet for this operation. Most of the fee comes back.";
+
+
+// ProstoGram
+"ProstoGram.Title" = "ProstoGram";
+"ProstoGram.General" = "General";
+"ProstoGram.ShowDeletedMessages" = "Show Deleted Messages";
+"ProstoGram.GhostMode" = "Ghost Mode";
+"ProstoGram.HideOnline" = "Hide Online";
+"ProstoGram.AlwaysOnline" = "Always Show Online";
+"ProstoGram.HideReadReceipts" = "Hide Read Receipts";
+"ProstoGram.HideAllActivity" = "Hide All Activity Indicators";
+"ProstoGram.Visual" = "Visual";
+"ProstoGram.Snow" = "Snow";
+"ProstoGram.SnowSpeed" = "Fall Speed";
+"ProstoGram.Blizzard" = "Blizzard";
+"ProstoGram.DeletedLabel" = "Deleted";

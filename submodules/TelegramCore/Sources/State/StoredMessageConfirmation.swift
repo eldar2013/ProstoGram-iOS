@@ -268,7 +268,7 @@ func confirmStoredMessagesOnce(accountPeerId: PeerId, postbox: Postbox, source: 
 ///
 /// Returns the ids it deleted: the private-chat and basic-group ones, then the channel ones, each in the order given.
 @discardableResult
-func deleteStoredMessagesAsReceivedDeletion(transaction: Transaction, mediaBox: MediaBox, ids: [MessageId]) -> [MessageId] {
+func deleteStoredMessagesAsReceivedDeletion(transaction: Transaction, mediaBox: MediaBox, ids: [MessageId], accountPeerId: PeerId) -> [MessageId] {
     var regularIds: [MessageId] = []
     var channelIds: [MessageId] = []
     for id in ids {
@@ -279,6 +279,7 @@ func deleteStoredMessagesAsReceivedDeletion(transaction: Transaction, mediaBox: 
         }
     }
 
+    let preserved = prostoGramPreservedDeletedMessages(transaction: transaction, messageIds: regularIds + channelIds, accountPeerId: accountPeerId)
     if !regularIds.isEmpty {
         var resourceIds: [MediaResourceId] = []
         transaction.deleteMessages(regularIds, forEachMedia: { media in
@@ -291,6 +292,7 @@ func deleteStoredMessagesAsReceivedDeletion(transaction: Transaction, mediaBox: 
     if !channelIds.isEmpty {
         _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: channelIds)
     }
+    prostoGramRestorePreservedMessages(transaction: transaction, messages: preserved)
 
     let deletedIds = regularIds + channelIds
     // The received-deletion events (owner decision D1): reported inside this transaction, as the replay reports
@@ -326,7 +328,7 @@ func applyStoredMessageConfirmation(transaction: Transaction, accountPeerId: Pee
         }
     }
 
-    let deletedIds = deleteStoredMessagesAsReceivedDeletion(transaction: transaction, mediaBox: mediaBox, ids: missingIds)
+    let deletedIds = deleteStoredMessagesAsReceivedDeletion(transaction: transaction, mediaBox: mediaBox, ids: missingIds, accountPeerId: accountPeerId)
     if !refreshed.isEmpty {
         updatePeers(transaction: transaction, accountPeerId: accountPeerId, peers: confirmation.peers)
         let _ = transaction.addMessages(refreshed, location: .Random)

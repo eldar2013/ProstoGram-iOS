@@ -1,12 +1,11 @@
 import Foundation
 import UIKit
 import QuartzCore
-import Postbox
 import SwiftSignalKit
 import TelegramCore
 
 final class ProstoGramSnowController {
-    private let accountPeerId: PeerId
+    private let accountId: Int64
     private let emitterLayer = CAEmitterLayer()
     private let cell = CAEmitterCell()
     private var settingsDisposable: Disposable?
@@ -38,8 +37,8 @@ final class ProstoGramSnowController {
         return image
     }()
 
-    init(accountPeerId: PeerId) {
-        self.accountPeerId = accountPeerId
+    init(accountId: Int64) {
+        self.accountId = accountId
 
         self.emitterLayer.zPosition = 10000.0
         self.emitterLayer.masksToBounds = false
@@ -55,7 +54,7 @@ final class ProstoGramSnowController {
         self.cell.lifetime = 30.0
         self.cell.lifetimeRange = 10.0
 
-        self.settingsDisposable = (ProstoGramSettingsStore.signal(accountPeerId: accountPeerId)
+        self.settingsDisposable = (ProstoGramSettingsStore.signal(accountId: accountId)
         |> deliverOnMainQueue).start(next: { [weak self] settings in
             self?.apply(settings)
         })
@@ -72,7 +71,7 @@ final class ProstoGramSnowController {
             hostLayer.addSublayer(self.emitterLayer)
         }
         self.updateBounds(bounds)
-        self.apply(ProstoGramSettingsStore.current(accountPeerId: self.accountPeerId))
+        self.apply(ProstoGramSettingsStore.current(accountId: self.accountId))
     }
 
     func updateBounds(_ bounds: CGRect) {

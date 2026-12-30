@@ -59,6 +59,20 @@ jobs:
             echo "::notice::Using runner Xcode $ACTUAL_XCODE instead of repository pin $PINNED_XCODE; Make.py will be invoked with --overrideXcodeVersion."
           fi
 
+      - name: Install and verify Metal Toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Checking for the Metal compiler..."
+          if ! xcrun --find metal >/dev/null 2>&1; then
+            echo "Metal Toolchain is missing; downloading and installing it..."
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          METAL_COMPILER="$(xcrun --find metal)"
+          echo "Metal compiler: $METAL_COMPILER"
+          test -x "$METAL_COMPILER"
+          xcrun metal --version
+
       - name: Validate API secrets
         env:
           API_ID: ${{ secrets.API_ID }}

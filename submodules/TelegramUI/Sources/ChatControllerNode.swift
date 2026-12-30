@@ -1354,7 +1354,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         super.didLoad()
         
         if self.prostoGramSnow == nil {
-            let snow = ProstoGramSnowController(accountPeerId: self.context.account.peerId)
+            let snow = ProstoGramSnowController(accountId: self.context.account.peerId.toInt64())
             snow.attach(to: self.layer, bounds: self.bounds)
             self.prostoGramSnow = snow
         }

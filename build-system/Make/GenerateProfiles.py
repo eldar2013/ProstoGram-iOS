@@ -7,6 +7,7 @@ import plistlib
 import argparse
 import subprocess
 import base64
+import datetime
 
 from BuildEnvironment import run_executable_with_output, check_run_system
 
@@ -99,31 +100,31 @@ def get_certificate_base64_from_p12(p12_path, p12_password=''):
 
 def process_provisioning_profile(source, destination, certificate_data, signing_identity, keychain_name):
     parsed_plist = run_executable_with_output('security', arguments=['cms', '-D', '-i', source], check_result=True)
+    profile = plistlib.loads(parsed_plist.encode('utf-8') if isinstance(parsed_plist, str) else parsed_plist)
+
+    # These are synthetic CI profiles, signed with the repository's self-signed
+    # certificate. Refresh their validity window before re-signing: re-signing an
+    # expired source profile alone does not change its ExpirationDate.
+    now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    profile['CreationDate'] = now
+    profile['ExpirationDate'] = now + datetime.timedelta(days=365)
+
+    # Replace the source developer certificate and remove its old CMS payload.
+    profile['DeveloperCertificates'] = [base64.b64decode(certificate_data)]
+    profile.pop('DER-Encoded-Profile', None)
+
     parsed_plist_file = tempfile.mktemp()
-    with open(parsed_plist_file, 'w+') as file:
-        file.write(parsed_plist)
+    try:
+        with open(parsed_plist_file, 'wb') as file:
+            plistlib.dump(profile, file, fmt=plistlib.FMT_XML)
 
-    # Remove all existing developer certificates
-    while True:
-        result = run_executable_with_output('plutil', arguments=['-remove', 'DeveloperCertificates.0', parsed_plist_file], check_result=False)
-        if result is None or 'Could not' in str(result) or result == '':
-            # Check if the removal actually failed by trying to extract
-            check = run_executable_with_output('plutil', arguments=['-extract', 'DeveloperCertificates.0', 'raw', parsed_plist_file], check_result=False)
-            if check is None or 'Could not' in str(check):
-                break
-
-    # Insert the new certificate
-    run_executable_with_output('plutil', arguments=['-insert', 'DeveloperCertificates.0', '-data', certificate_data, parsed_plist_file])
-
-    # Remove the DER-Encoded-Profile (signature)
-    run_executable_with_output('plutil', arguments=['-remove', 'DER-Encoded-Profile', parsed_plist_file])
-
-    # Sign with the certificate from the temporary keychain
-    run_executable_with_output('security', arguments=[
-        'cms', '-S', '-k', keychain_name, '-N', signing_identity, '-i', parsed_plist_file, '-o', destination
-    ], check_result=True)
-
-    os.unlink(parsed_plist_file)
+        # Sign the refreshed profile with the certificate from the temporary keychain.
+        run_executable_with_output('security', arguments=[
+            'cms', '-S', '-k', keychain_name, '-N', signing_identity, '-i', parsed_plist_file, '-o', destination
+        ], check_result=True)
+    finally:
+        if os.path.exists(parsed_plist_file):
+            os.unlink(parsed_plist_file)
 
 
 def generate_provisioning_profiles(source_path, destination_path, certs_path):

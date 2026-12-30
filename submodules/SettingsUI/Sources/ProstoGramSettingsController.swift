@@ -4,6 +4,7 @@ import Display
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
+import TelegramUIPreferences
 import ItemListUI
 import AccountContext
 
@@ -16,6 +17,7 @@ private func prostoGramSnowSpeedLabel(_ speed: Double) -> String {
 
 private final class ProstoGramSettingsControllerArguments {
     let updateShowDeletedMessages: (Bool) -> Void
+    let updateLightTheme: (Bool) -> Void
     let updateHideOnline: (Bool) -> Void
     let updateAlwaysOnline: (Bool) -> Void
     let updateHideReadReceipts: (Bool) -> Void
@@ -26,6 +28,7 @@ private final class ProstoGramSettingsControllerArguments {
 
     init(
         updateShowDeletedMessages: @escaping (Bool) -> Void,
+        updateLightTheme: @escaping (Bool) -> Void,
         updateHideOnline: @escaping (Bool) -> Void,
         updateAlwaysOnline: @escaping (Bool) -> Void,
         updateHideReadReceipts: @escaping (Bool) -> Void,
@@ -35,6 +38,7 @@ private final class ProstoGramSettingsControllerArguments {
         openSnowSpeed: @escaping () -> Void
     ) {
         self.updateShowDeletedMessages = updateShowDeletedMessages
+        self.updateLightTheme = updateLightTheme
         self.updateHideOnline = updateHideOnline
         self.updateAlwaysOnline = updateAlwaysOnline
         self.updateHideReadReceipts = updateHideReadReceipts
@@ -54,6 +58,7 @@ private enum ProstoGramSettingsSection: Int32 {
 private enum ProstoGramSettingsControllerEntry: ItemListNodeEntry {
     case generalHeader
     case showDeletedMessages(Bool)
+    case lightTheme(Bool)
     case ghostHeader
     case hideOnline(Bool)
     case alwaysOnline(Bool)
@@ -66,7 +71,7 @@ private enum ProstoGramSettingsControllerEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .generalHeader, .showDeletedMessages:
+        case .generalHeader, .showDeletedMessages, .lightTheme:
             return ProstoGramSettingsSection.general.rawValue
         case .ghostHeader, .hideOnline, .alwaysOnline, .hideReadReceipts, .hideAllActivity:
             return ProstoGramSettingsSection.ghost.rawValue
@@ -81,24 +86,26 @@ private enum ProstoGramSettingsControllerEntry: ItemListNodeEntry {
             return 0
         case .showDeletedMessages:
             return 1
-        case .ghostHeader:
+        case .lightTheme:
             return 2
-        case .hideOnline:
+        case .ghostHeader:
             return 3
-        case .alwaysOnline:
+        case .hideOnline:
             return 4
-        case .hideReadReceipts:
+        case .alwaysOnline:
             return 5
-        case .hideAllActivity:
+        case .hideReadReceipts:
             return 6
-        case .visualHeader:
+        case .hideAllActivity:
             return 7
-        case .snowEnabled:
+        case .visualHeader:
             return 8
-        case .snowSpeed:
+        case .snowEnabled:
             return 9
-        case .blizzard:
+        case .snowSpeed:
             return 10
+        case .blizzard:
+            return 11
         }
     }
 
@@ -115,6 +122,10 @@ private enum ProstoGramSettingsControllerEntry: ItemListNodeEntry {
         case let .showDeletedMessages(value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: prostoGramText(.showDeletedMessages, languageCode: languageCode), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.updateShowDeletedMessages(value)
+            })
+        case let .lightTheme(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: prostoGramText(.lightTheme, languageCode: languageCode), value: value, sectionId: self.section, style: .blocks, updated: { value in
+                arguments.updateLightTheme(value)
             })
         case .ghostHeader:
             return ItemListSectionHeaderItem(presentationData: presentationData, text: prostoGramText(.ghostModeHeader, languageCode: languageCode), sectionId: self.section)
@@ -156,6 +167,7 @@ private func prostoGramSettingsControllerEntries(presentationData: PresentationD
     return [
         .generalHeader,
         .showDeletedMessages(settings.showDeletedMessages),
+        .lightTheme(settings.lightThemeEnabled),
         .ghostHeader,
         .hideOnline(settings.hideOnline),
         .alwaysOnline(settings.alwaysOnline),
@@ -168,6 +180,63 @@ private func prostoGramSettingsControllerEntries(presentationData: PresentationD
     ]
 }
 
+private func prostoGramSetLightTheme(_ enabled: Bool, context: AccountContext) {
+    let accountId = context.account.peerId.toInt64()
+    let backupKey = "prostogram.previousPresentationThemeSettings.\(accountId)"
+    let accountManager = context.sharedContext.accountManager
+    let themeSettingsKey = ApplicationSpecificSharedDataKeys.presentationThemeSettings
+
+    let _ = (accountManager.sharedData(keys: Set([themeSettingsKey]))
+    |> take(1)
+    |> deliverOnMainQueue).start(next: { sharedData in
+        let current = sharedData.entries[themeSettingsKey]?.get(PresentationThemeSettings.self) ?? PresentationThemeSettings.defaultSettings
+
+        if enabled {
+            if UserDefaults.standard.data(forKey: backupKey) == nil,
+               let data = try? JSONEncoder().encode(current) {
+                UserDefaults.standard.set(data, forKey: backupKey)
+            }
+
+            let _ = updatePresentationThemeSettingsInteractively(accountManager: accountManager, { settings in
+                var settings = settings
+                let reference = PresentationThemeReference.builtin(.day)
+                settings.theme = reference
+                settings.themePreferredBaseTheme[reference.index] = .day
+                settings.themeSpecificAccentColors[reference.index] = PresentationThemeAccentColor(
+                    index: -1,
+                    baseColor: .custom,
+                    accentColor: 0x526832,
+                    bubbleColors: [0xDCE8B8]
+                )
+                settings.themeSpecificChatWallpapers[reference.index] = .color(0xF8FAF1)
+                settings.automaticThemeSwitchSetting = AutomaticThemeSwitchSetting(
+                    force: false,
+                    trigger: .explicitNone,
+                    theme: .builtin(.night)
+                )
+                return settings
+            }).start()
+        } else {
+            if let data = UserDefaults.standard.data(forKey: backupKey),
+               let previous = try? JSONDecoder().decode(PresentationThemeSettings.self, from: data) {
+                let _ = updatePresentationThemeSettingsInteractively(accountManager: accountManager, { _ in previous }).start()
+                UserDefaults.standard.removeObject(forKey: backupKey)
+            } else {
+                let _ = updatePresentationThemeSettingsInteractively(accountManager: accountManager, { settings in
+                    var settings = settings
+                    settings.theme = .builtin(.dayClassic)
+                    settings.automaticThemeSwitchSetting = AutomaticThemeSwitchSetting(
+                        force: false,
+                        trigger: .system,
+                        theme: .builtin(.night)
+                    )
+                    return settings
+                }).start()
+            }
+        }
+    })
+}
+
 public func prostoGramSettingsController(context: AccountContext) -> ViewController {
     let store = ProstoGramSettingsStore(accountPeerId: context.account.peerId)
     var openSnowSpeedImpl: (() -> Void)?
@@ -178,6 +247,10 @@ public func prostoGramSettingsController(context: AccountContext) -> ViewControl
             if !value {
                 prostoGramClearDeletedMessages(account: context.account)
             }
+        },
+        updateLightTheme: { value in
+            store.update { $0.lightThemeEnabled = value }
+            prostoGramSetLightTheme(value, context: context)
         },
         updateHideOnline: { value in
             store.update { settings in

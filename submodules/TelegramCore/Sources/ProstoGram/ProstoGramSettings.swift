@@ -103,6 +103,10 @@ public final class ProstoGramSettingsStore {
         self.accountId = accountPeerId.toInt64()
     }
 
+    public init(accountId: Int64) {
+        self.accountId = accountId
+    }
+
     private static func defaultsKey(_ accountId: Int64) -> String {
         return "prostogram.settings.\(accountId)"
     }
@@ -121,7 +125,10 @@ public final class ProstoGramSettingsStore {
     }
 
     public static func current(accountPeerId: PeerId) -> ProstoGramSettings {
-        let accountId = accountPeerId.toInt64()
+        return current(accountId: accountPeerId.toInt64())
+    }
+
+    public static func current(accountId: Int64) -> ProstoGramSettings {
         lock.lock()
         let value = loadLocked(accountId)
         lock.unlock()
@@ -129,7 +136,10 @@ public final class ProstoGramSettingsStore {
     }
 
     public static func signal(accountPeerId: PeerId) -> Signal<ProstoGramSettings, NoError> {
-        let accountId = accountPeerId.toInt64()
+        return signal(accountId: accountPeerId.toInt64())
+    }
+
+    public static func signal(accountId: Int64) -> Signal<ProstoGramSettings, NoError> {
         lock.lock()
         let current = loadLocked(accountId)
         let promise = promiseLocked(accountId, value: current)

@@ -326,11 +326,14 @@ extension ReplayContext {
     
     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
         // An id that names no stored message names no chat: the counters that could count it are forgotten.
-        let attributed = transaction.messageIdsForGlobalIds(ids).count
+        let messageIds = transaction.messageIdsForGlobalIds(ids)
+        let attributed = messageIds.count
+        let preserved = prostoGramPreservedDeletedMessages(transaction: transaction, messageIds: messageIds, accountPeerId: accountPeerId)
         var resourceIds: [MediaResourceId] = []
         transaction.deleteMessagesWithGlobalIds(ids, forEachMedia: { media in
             addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
         })
+        prostoGramRestorePreservedMessages(transaction: transaction, messages: preserved)
         if !resourceIds.isEmpty {
             let _ = mediaBox.removeCachedResources(Array(Set(resourceIds)), force: true).start()
         }
@@ -341,9 +344,11 @@ extension ReplayContext {
     }
     
     func applyDeleteMessages(_ ids: [MessageId]) {
+        let preserved = prostoGramPreservedDeletedMessages(transaction: transaction, messageIds: ids, accountPeerId: accountPeerId)
         _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in
             self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
         })
+        prostoGramRestorePreservedMessages(transaction: transaction, messages: preserved)
         deletedMessageIds.append(contentsOf: ids.map { .messageId($0) })
     }
     

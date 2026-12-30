@@ -160,6 +160,11 @@ func managedSecretChatOutgoingOperations(auxiliaryMethods: AccountAuxiliaryMetho
                                 case let .noop(layer, actionGloballyUniqueId):
                                     return sendServiceActionMessage(postbox: postbox, network: network, peerId: entry.peerId, action: .noop(layer: layer, actionGloballyUniqueId: actionGloballyUniqueId), tagLocalIndex: entry.tagLocalIndex, wasDelivered: operation.delivered)
                                 case let .readMessagesContent(layer, actionGloballyUniqueId, globallyUniqueIds):
+                                    if ProstoGramSettingsStore.current(accountPeerId: accountPeerId).hideReadReceipts {
+                                        return postbox.transaction { transaction -> Void in
+                                            markOutgoingOperationAsCompleted(transaction: transaction, peerId: entry.peerId, tagLocalIndex: entry.tagLocalIndex, forceRemove: true)
+                                        }
+                                    }
                                     return sendServiceActionMessage(postbox: postbox, network: network, peerId: entry.peerId, action: .readMessageContents(layer: layer, actionGloballyUniqueId: actionGloballyUniqueId, globallyUniqueIds: globallyUniqueIds), tagLocalIndex: entry.tagLocalIndex, wasDelivered: operation.delivered)
                                 case let .setMessageAutoremoveTimeout(layer, actionGloballyUniqueId, timeout, messageId):
                                     return sendServiceActionMessage(postbox: postbox, network: network, peerId: entry.peerId, action: .setMessageAutoremoveTimeout(layer: layer, actionGloballyUniqueId: actionGloballyUniqueId, timeout: timeout, messageId: messageId), tagLocalIndex: entry.tagLocalIndex, wasDelivered: operation.delivered)

@@ -129,6 +129,7 @@ public enum SettingsRow: Equatable {
     case sendGift
     case passport
     case watch
+    case prostoGram
     case askQuestion
     case faq
     case features
@@ -239,6 +240,7 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
     if f.hasWatchApp {
         extra.append(.watch)
     }
+    extra.append(.prostoGram)
     rows[.extra] = extra
     rows[.support] = [.askQuestion, .faq, .features]
 

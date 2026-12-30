@@ -48,9 +48,9 @@ jobs:
 
           PINNED_XCODE="$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')"
           XCODE_VERSION_OUTPUT="$(xcodebuild -version)"
-          printf '%s\\n' "$XCODE_VERSION_OUTPUT"
+          printf '%s\n' "$XCODE_VERSION_OUTPUT"
           ACTUAL_XCODE="${XCODE_VERSION_OUTPUT#Xcode }"
-          ACTUAL_XCODE="${ACTUAL_XCODE%%$'\\n'*}"
+          ACTUAL_XCODE="${ACTUAL_XCODE%%$'\n'*}"
           echo "Repository-pinned Xcode: $PINNED_XCODE"
           echo "Runner Xcode: $ACTUAL_XCODE"
           xcodebuild -showsdks
@@ -146,8 +146,8 @@ jobs:
           OFFSET = int(open("build_number_offset").read())
           COUNT = int(os.popen("git rev-list --count HEAD").read())
           with open(os.environ["GITHUB_ENV"], "a") as f:
-              f.write(f"BUILD_NUMBER={COUNT + OFFSET}\\n")
-              f.write(f"APP_VERSION={json.load(open('versions.json'))['app']}\\n")
+              f.write(f"BUILD_NUMBER={COUNT + OFFSET}\n")
+              f.write(f"APP_VERSION={json.load(open('versions.json'))['app']}\n")
           print("Canonical source directory prepared.")
 
       - name: Import upstream CI signing assets
@@ -165,11 +165,11 @@ jobs:
           rm -rf "$GENERATED_CODESIGNING"
           mkdir -p "$GENERATED_CODESIGNING/profiles" "$GENERATED_CODESIGNING/certs"
 
-          python3 -u build-system/Make/Make.py \\
-            generate-verification-profiles \\
-            --configurationPath="build-system/prostogram-ci-configuration.json" \\
-            --codesigningInformationPath="build-system/fake-codesigning" \\
-            --destination="$GENERATED_CODESIGNING/profiles" \\
+          python3 -u build-system/Make/Make.py \
+            generate-verification-profiles \
+            --configurationPath="build-system/prostogram-ci-configuration.json" \
+            --codesigningInformationPath="build-system/fake-codesigning" \
+            --destination="$GENERATED_CODESIGNING/profiles" \
             --certsPath="build-system/fake-codesigning/certs"
 
           cp -R build-system/fake-codesigning/certs/. "$GENERATED_CODESIGNING/certs/"
@@ -207,13 +207,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -u build-system/Make/Make.py \\
-            --bazelUserRoot="/private/var/tmp/_bazel_containerhost" \\
-            --overrideXcodeVersion \\
-            build \\
-            --configurationPath="build-system/prostogram-ci-configuration.json" \\
-            --codesigningInformationPath="build-system/prostogram-ci-codesigning" \\
-            --configuration=release_arm64 \\
+          python3 -u build-system/Make/Make.py \
+            --bazelUserRoot="/private/var/tmp/_bazel_containerhost" \
+            --overrideXcodeVersion \
+            build \
+            --configurationPath="build-system/prostogram-ci-configuration.json" \
+            --codesigningInformationPath="build-system/prostogram-ci-codesigning" \
+            --configuration=release_arm64 \
             --buildNumber="$BUILD_NUMBER"
 
       - name: Collect and validate IPA

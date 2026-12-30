@@ -4,6 +4,7 @@ import SwiftSignalKit
 
 public struct ProstoGramSettings: Equatable, Codable {
     public var showDeletedMessages: Bool
+    public var lightThemeEnabled: Bool
     public var hideOnline: Bool
     public var alwaysOnline: Bool
     public var hideReadReceipts: Bool
@@ -14,6 +15,7 @@ public struct ProstoGramSettings: Equatable, Codable {
 
     public static let defaults = ProstoGramSettings(
         showDeletedMessages: false,
+        lightThemeEnabled: false,
         hideOnline: false,
         alwaysOnline: false,
         hideReadReceipts: false,
@@ -31,9 +33,11 @@ public struct ProstoGramSettings: Equatable, Codable {
         hideAllActivity: Bool,
         snowEnabled: Bool,
         snowSpeed: Double,
-        blizzardEnabled: Bool
+        blizzardEnabled: Bool,
+        lightThemeEnabled: Bool = false
     ) {
         self.showDeletedMessages = showDeletedMessages
+        self.lightThemeEnabled = lightThemeEnabled
         self.hideOnline = hideOnline
         self.alwaysOnline = alwaysOnline
         self.hideReadReceipts = hideReadReceipts
@@ -45,6 +49,7 @@ public struct ProstoGramSettings: Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey {
         case showDeletedMessages
+        case lightThemeEnabled
         case hideOnline
         case alwaysOnline
         case hideReadReceipts
@@ -57,6 +62,7 @@ public struct ProstoGramSettings: Equatable, Codable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.showDeletedMessages = try container.decodeIfPresent(Bool.self, forKey: .showDeletedMessages) ?? false
+        self.lightThemeEnabled = try container.decodeIfPresent(Bool.self, forKey: .lightThemeEnabled) ?? false
         self.hideOnline = try container.decodeIfPresent(Bool.self, forKey: .hideOnline) ?? false
         self.alwaysOnline = try container.decodeIfPresent(Bool.self, forKey: .alwaysOnline) ?? false
         self.hideReadReceipts = try container.decodeIfPresent(Bool.self, forKey: .hideReadReceipts) ?? false
@@ -70,6 +76,7 @@ public struct ProstoGramSettings: Equatable, Codable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(self.showDeletedMessages, forKey: .showDeletedMessages)
+        try container.encode(self.lightThemeEnabled, forKey: .lightThemeEnabled)
         try container.encode(self.hideOnline, forKey: .hideOnline)
         try container.encode(self.alwaysOnline, forKey: .alwaysOnline)
         try container.encode(self.hideReadReceipts, forKey: .hideReadReceipts)
@@ -184,6 +191,7 @@ public enum ProstoGramText {
     case title
     case generalHeader
     case showDeletedMessages
+    case lightTheme
     case ghostModeHeader
     case hideOnline
     case alwaysOnline
@@ -204,6 +212,8 @@ public enum ProstoGramText {
             return isRussian ? "Основные" : "General"
         case .showDeletedMessages:
             return isRussian ? "Показывать удалённые сообщения" : "Show Deleted Messages"
+        case .lightTheme:
+            return isRussian ? "Светлая оливковая тема" : "Light Olive Theme"
         case .ghostModeHeader:
             return isRussian ? "Режим призрака" : "Ghost Mode"
         case .hideOnline:

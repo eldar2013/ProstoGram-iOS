@@ -15,14 +15,14 @@ public struct ProstoGramSettings: Equatable, Codable {
 
     public static let defaults = ProstoGramSettings(
         showDeletedMessages: false,
-        lightThemeEnabled: false,
         hideOnline: false,
         alwaysOnline: false,
         hideReadReceipts: false,
         hideAllActivity: false,
         snowEnabled: false,
         snowSpeed: 1.0,
-        blizzardEnabled: false
+        blizzardEnabled: false,
+        lightThemeEnabled: false
     )
 
     public init(

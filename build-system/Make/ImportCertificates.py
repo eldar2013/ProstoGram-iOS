@@ -27,8 +27,19 @@ def import_certificates(certificatesPath):
         keychain_name
     ], check_result=True)
 
-    existing_keychains = run_executable_with_output('security', arguments=['list-keychains', '-d', 'user'])
-    existing_keychains.replace('"', '')
+    # Preserve the existing search list as separate, unquoted arguments.
+    # Passing the entire command output as one argument can register a malformed
+    # keychain path, leaving codesign unable to find the imported identity later.
+    existing_keychains_output = run_executable_with_output(
+        'security',
+        arguments=['list-keychains', '-d', 'user'],
+        check_result=True
+    )
+    existing_keychains = [
+        line.strip().strip('"')
+        for line in existing_keychains_output.splitlines()
+        if line.strip()
+    ]
 
     run_executable_with_output('security', arguments=[
         'list-keychains',
@@ -36,7 +47,7 @@ def import_certificates(certificatesPath):
         'user',
         '-s',
         keychain_name,
-        existing_keychains
+        *existing_keychains
     ], check_result=True)
 
     run_executable_with_output('security', arguments=['set-keychain-settings', keychain_name])
@@ -56,7 +67,7 @@ def import_certificates(certificatesPath):
                 '/usr/bin/codesign',
                 '-T',
                 '/usr/bin/security'
-            ], check_result=False)
+            ], check_result=True)
 
     run_executable_with_output('security', arguments=[
         'import',
@@ -79,6 +90,18 @@ def import_certificates(certificatesPath):
         keychain_password,
         keychain_name
     ], check_result=True)
+
+    # Verify only after importing the .p12 files. Checking before the import
+    # always reports zero identities on a fresh CI runner.
+    identities = run_executable_with_output(
+        'security',
+        arguments=['find-identity', '-v', '-p', 'codesigning', keychain_name],
+        check_result=True
+    )
+    print('Available code-signing identities in CI keychain:')
+    print(identities)
+    if 'valid identities found' not in identities or identities.lstrip().startswith('0 valid'):
+        raise RuntimeError('No valid code-signing identity is available in the CI keychain')
 
 
 if __name__ == '__main__':

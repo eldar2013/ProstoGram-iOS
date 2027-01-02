@@ -20,7 +20,8 @@ jobs:
       - name: Checkout ProstoGram source
         uses: actions/checkout@v4
         with:
-          ref: feature/prostogram-material3-runtime
+          # Build the branch selected in the Actions "Run workflow" dialog.
+          ref: ${{ github.ref }}
           submodules: recursive
           fetch-depth: 0
 
@@ -57,6 +58,20 @@ jobs:
           if [ "$PINNED_XCODE" != "$ACTUAL_XCODE" ]; then
             echo "::notice::Using runner Xcode $ACTUAL_XCODE instead of repository pin $PINNED_XCODE; Make.py will be invoked with --overrideXcodeVersion."
           fi
+
+      - name: Install and verify Metal Toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Checking for the Metal compiler..."
+          if ! xcrun --find metal >/dev/null 2>&1; then
+            echo "Metal Toolchain is missing; downloading and installing it..."
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          METAL_COMPILER="$(xcrun --find metal)"
+          echo "Metal compiler: $METAL_COMPILER"
+          test -x "$METAL_COMPILER"
+          xcrun metal --version
 
       - name: Validate API secrets
         env:
@@ -100,9 +115,6 @@ jobs:
           with open("build-system/prostogram-ci-configuration.json", "w") as f:
               json.dump(config, f)
 
-          # Telegram's versions.json carries the ARM64 Bazel checksum.
-          # This job runs on Intel, so use the official Bazel 9.2.0 x86_64
-          # release checksum instead. The source checkout remains unchanged.
           versions_path = "versions.json"
           with open(versions_path) as f:
               versions = json.load(f)
@@ -114,8 +126,6 @@ jobs:
               json.dump(versions, f, indent=4)
           print("Configured official Bazel 9.2.0 Intel checksum.")
 
-          # The repository pins Lean and WASI SDK for Apple Silicon, but this CI
-          # runner is Intel. Select the official x86_64 release assets instead.
           module_path = "MODULE.bazel"
           with open(module_path) as f:
               module = f.read()
@@ -147,17 +157,12 @@ jobs:
               f.write(module)
           print("Configured official Intel Lean 4.34.1 and WASI SDK 33 toolchains.")
 
-          # Provisioning profiles remain required for an iOS device build.
-          # They are regenerated with the repository's synthetic CI certificate
-          # in the next step, with refreshed dates. The IPA remains unsigned.
-
-          PY
-
-          OFFSET="$(cat build_number_offset)"
-          COUNT="$(git rev-list --count HEAD)"
-          echo "BUILD_NUMBER=$((COUNT + OFFSET))" >> "$GITHUB_ENV"
-          echo "APP_VERSION=$(python3 -c 'import json; print(json.load(open("versions.json"))["app"])')" >> "$GITHUB_ENV"
-          echo "Canonical source directory prepared."
+          OFFSET = int(open("build_number_offset").read())
+          COUNT = int(os.popen("git rev-list --count HEAD").read())
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"BUILD_NUMBER={COUNT + OFFSET}\n")
+              f.write(f"APP_VERSION={json.load(open('versions.json'))['app']}\n")
+          print("Canonical source directory prepared.")
 
       - name: Import upstream CI signing assets
         working-directory: /Users/Shared/telegram-ios
@@ -187,7 +192,6 @@ jobs:
           import datetime
           import os
           import subprocess
-          import tempfile
           import plistlib
 
           profile_dir = "build-system/prostogram-ci-codesigning/profiles"
@@ -201,9 +205,15 @@ jobs:
               decoded = subprocess.check_output(["security", "cms", "-D", "-i", path])
               profile = plistlib.loads(decoded)
               expiry = profile.get("ExpirationDate")
-              if expiry is None or expiry.replace(tzinfo=datetime.timezone.utc) <= now:
-                  raise SystemExit(f"Regenerated profile is still expired: {name}")
-              print(f"Validated {name}: expires {expiry.isoformat()}")
+              if expiry is None:
+                  raise SystemExit(f"Provisioning profile has no expiration date: {name}")
+              expiry = expiry.replace(tzinfo=datetime.timezone.utc)
+              if expiry <= now:
+                  if name == "Telegram.mobileprovision":
+                      raise SystemExit(f"Required app profile is expired: {name}")
+                  print(f"WARNING: auxiliary profile is expired and will be left for build-system selection: {name}")
+              else:
+                  print(f"Validated {name}: expires {expiry.isoformat()}")
           PY
 
       - name: Build unsigned IPA with Telegram build system

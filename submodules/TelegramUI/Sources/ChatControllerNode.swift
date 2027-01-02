@@ -343,6 +343,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     private(set) var companionLook: CompanionLook?
     private var companionSettingsDisposable: Disposable?
     private var companionKey = ""
+    private var prostoGramSnow: ProstoGramSnowController?
     var companionIsVisible = false {
         didSet {
             self.companionView?.setIsVisible(self.companionIsVisible)
@@ -1344,8 +1345,19 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.loadMoreSearchResultsDisposable?.dispose()
     }
     
+    override func layout() {
+        super.layout()
+        self.prostoGramSnow?.updateBounds(self.bounds)
+    }
+    
     override func didLoad() {
         super.didLoad()
+        
+        if self.prostoGramSnow == nil {
+            let snow = ProstoGramSnowController(accountId: self.context.account.peerId.toInt64())
+            snow.attach(to: self.layer, bounds: self.bounds)
+            self.prostoGramSnow = snow
+        }
         
         let recognizer = WindowPanRecognizer(target: nil, action: nil)
         recognizer.cancelsTouchesInView = false

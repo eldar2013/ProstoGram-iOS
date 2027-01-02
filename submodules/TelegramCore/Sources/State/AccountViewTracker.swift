@@ -1022,6 +1022,9 @@ public final class AccountViewTracker {
                     self.nextSeenLiveLocationDisposableId += 1
                     
                     if let account = self.account {
+                        if ProstoGramSettingsStore.current(accountPeerId: account.peerId).hideReadReceipts {
+                            continue
+                        }
                         let signal = (account.postbox.transaction { transaction -> Signal<Void, NoError> in
                             if let peer = transaction.getPeer(peerId), let inputPeer = apiInputPeer(peer) {
                                 let request: Signal<Bool, MTRpcError>

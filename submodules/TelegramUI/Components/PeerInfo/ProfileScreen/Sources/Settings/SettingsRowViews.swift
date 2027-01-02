@@ -242,6 +242,8 @@ enum SettingsRowBuilder {
                     cardRows.append(disclosure("passport", icon: PresentationResourcesSettings.passport, title: strings.Settings_Passport, destination: .passport))
                 case .watch:
                     cardRows.append(disclosure("watch", icon: PresentationResourcesSettings.watch, title: strings.Settings_AppleWatch, destination: .watch))
+                case .prostoGram:
+                    cardRows.append(disclosure("prostoGram", icon: PresentationResourcesSettings.settings, title: prostoGramText(.title, languageCode: strings.primaryComponent.languageCode), destination: .prostoGram))
                 case .askQuestion:
                     cardRows.append(disclosure("support", icon: PresentationResourcesSettings.support, title: strings.Settings_Support, destination: .support))
                 case .faq:

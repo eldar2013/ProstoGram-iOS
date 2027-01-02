@@ -50,18 +50,6 @@ def import_certificates(certificatesPath):
         *existing_keychains
     ], check_result=True)
 
-    # Fail here, rather than after the multi-hour Bazel build, if the
-    # distribution identity is not visible to the system codesign lookup.
-    identities = run_executable_with_output(
-        'security',
-        arguments=['find-identity', '-v', '-p', 'codesigning', keychain_name],
-        check_result=True
-    )
-    print('Available code-signing identities in CI keychain:')
-    print(identities)
-    if 'valid identities found' not in identities or identities.lstrip().startswith('0 valid'):
-        raise RuntimeError('No valid code-signing identity is available in the CI keychain')
-
     run_executable_with_output('security', arguments=['set-keychain-settings', keychain_name])
     run_executable_with_output('security', arguments=['unlock-keychain', '-p', keychain_password, keychain_name])
 
@@ -102,6 +90,18 @@ def import_certificates(certificatesPath):
         keychain_password,
         keychain_name
     ], check_result=True)
+
+    # Verify only after importing the .p12 files. Checking before the import
+    # always reports zero identities on a fresh CI runner.
+    identities = run_executable_with_output(
+        'security',
+        arguments=['find-identity', '-v', '-p', 'codesigning', keychain_name],
+        check_result=True
+    )
+    print('Available code-signing identities in CI keychain:')
+    print(identities)
+    if 'valid identities found' not in identities or identities.lstrip().startswith('0 valid'):
+        raise RuntimeError('No valid code-signing identity is available in the CI keychain')
 
 
 if __name__ == '__main__':

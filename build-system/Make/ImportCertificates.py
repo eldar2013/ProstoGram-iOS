@@ -79,7 +79,7 @@ def import_certificates(certificatesPath):
                 '/usr/bin/codesign',
                 '-T',
                 '/usr/bin/security'
-            ], check_result=False)
+            ], check_result=True)
 
     run_executable_with_output('security', arguments=[
         'import',
